@@ -397,7 +397,9 @@ const pastedPanels = text => text.split(/\r?\n/).filter(x => x.trim()).map(line 
 const running = () => projects.filter(p => !p.done);
 const projectOf = x => projects.find(p => p.id === x.projectId);
 const projectName = x => projectOf(x)?.name || x.project || '';
-const panelName = x => { const d = x.projectId && projects.find(p => p.id === x.projectId)?.details?.find(y => y.code === x.panel); return [x.panel, d?.title, d?.order].filter(Boolean).join(' / '); };
+const panelInfo = x => x.projectId && projects.find(p => p.id === x.projectId)?.details?.find(y => y.code === x.panel);
+const shortPanel = x => { const d = panelInfo(x); return d?.title ? `${x.panel} (${d.title})` : x.panel; }; // K04813-0001 (10BJH81)
+const panelName = x => [shortPanel(x), panelInfo(x)?.order].filter(Boolean).join(' / ');
 const gone = x => projectOf(x)?.deleted && h('small.gone', null, 'Διαγραμμένο έργο'); // a quiet note on what is left of a deleted project
 const whereText = x => [projectName(x), panelName(x)].filter(Boolean).join(', ');
 const pickOf = o => {
@@ -423,7 +425,7 @@ function placeFields(o, id, { optional, freePanel, saved = () => {} } = {}) {
     v === 'other' && text('project', some ? 'Όνομα έργου' : 'Έργο'),
     some && !v && list(id + '-panel', 'Πίνακας', [['', 'Διάλεξε πρώτα έργο']], ''), // in its place from the start
     p?.panels.length > 0 && list(id + '-panel', 'Πίνακας', [['', optional ? 'Όλο το έργο' : 'Διάλεξε πίνακα'], ...p.panels.map(x => [x, panelName({ projectId: p.id, panel: x })])], placeOf(o).panel, !optional, k => { o.panel = k; saved(); }),
-    (v === 'other' || (p && !p.panels.length)) && text('panel', 'Πίνακας', { required: p ? !optional : freePanel, placeholder: 'π.χ. ΓΠΧΤ-1' }));
+    (v === 'other' || (p && !p.panels.length)) && text('panel', 'Πίνακας', { required: p ? !optional : freePanel, placeholder: 'ex. K04959-0001 (10BLA10)' }));
 }
 
 let allProjects = false; // engineers start with their own projects
@@ -506,7 +508,7 @@ function techSelect(id, value, first, skip, pick) {
 }
 // reports, tasks and materials: two lists, waiting and finished, each with its projects and their panels
 const turned = new Set(); // lists that are not as they start, see fold()
-const NO_WORK = 'Γενικά, χωρίς έργο', workOf = x => projectName(x) || NO_WORK, panelOf = x => panelName(x) || 'Χωρίς πίνακα';
+const NO_WORK = 'Γενικά, χωρίς έργο', workOf = x => projectName(x) || NO_WORK, panelOf = x => shortPanel(x) || 'Χωρίς πίνακα';
 // first: open at the start; o.open: lists to show open anyway, for a search or the report being read; o.brief: do not remember it. What is closed is filled in when it opens.
 const fold = (cls, key, first, o, list, head, fill) => {
   const open = first !== turned.has(key) || !!o.open?.(list), inside = () => fill().filter(Boolean);

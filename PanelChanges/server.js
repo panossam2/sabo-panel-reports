@@ -15,7 +15,7 @@ try {
 } catch {}
 const expand = s => s.replace(/%([^%]+)%/g, (all, n) => process.env[n] || all);
 const oneDrive = process.env.OneDriveCommercial || process.env.OneDrive;
-// --trial (dokimi.bat): sign-in without a password, for this PC only and with its own data, never the real reports
+// --trial, for the developer: sign-in without a password, for this PC only and with its own data, never the real reports
 const TRIAL = process.argv.includes('--trial'), trialDir = path.join(__dirname, 'trial');
 if (TRIAL) fs.mkdirSync(trialDir, { recursive: true });
 const DATA = path.resolve(expand(process.env.DATA_FOLDER || (TRIAL ? path.join(trialDir, 'data') : settings.data_folder) ||

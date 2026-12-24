@@ -122,13 +122,6 @@ approve them.
   A personal chat is seen only by the two people in it.
   Messages are kept in the "private" folder on the PC, not in OneDrive.
 
-8. TRYING THINGS OUT
-  Double-click dokimi.bat and open http://localhost:3001 on the PC. Under the
-  sign-in form are buttons that let you in as engineer, technician or quality
-  control engineer without a password. It works on this PC only and keeps its own data in the "trial"
-  folder. The real app (start.bat) never shows these buttons.
-
-
 UPDATING FROM AN EARLIER VERSION
   Close the app window. Copy the new files over C:\PanelChanges, EXCEPT
   settings.txt. Do not delete the "private" folder: it holds the sign-ins.

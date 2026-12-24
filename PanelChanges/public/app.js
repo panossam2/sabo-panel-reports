@@ -743,6 +743,7 @@ async function forgetAll() {
 let lastRoute;
 function render(focusId) {
   const route = location.hash.slice(1), caret = focusId && document.getElementById(focusId)?.selectionStart;
+  document.body.dataset.view = !me || me.choose ? 'login' : /^(projects|people|p-)/.test(route) ? 'projects' : ['tasks', 'materials'].includes(route) ? route : 'reports'; // the photo behind the page
   if (!me) { app.replaceChildren(loginView(), legal()); return; }
   if (me.choose) { app.replaceChildren(chooseView(), legal()); return; }
   const eng = me.role === 'engineer', num = /^r-(\d+)$/.exec(route)?.[1], r = num && reports.find(x => x.number === +num);
@@ -769,6 +770,7 @@ function render(focusId) {
   if (route !== lastRoute || talk) { scrollTo(0, talk ? document.documentElement.scrollHeight : 0); lastRoute = route; }
   if (focusId) { const el = document.getElementById(focusId); el?.focus(); if (caret != null && el?.type !== 'radio') try { el.setSelectionRange(caret, caret); } catch {} }
 }
+document.addEventListener('touchstart', () => {}, { passive: true }); // lets iPhones show a button being pressed
 addEventListener('hashchange', () => { note = ''; confirmDelete = null; showDone = false; phone = null; phoneSaved = false; pass = newPass(); own = newOwn(); if (location.hash !== '#people') freshCode = null; else if (me) loadPeople(); if (me && location.hash !== '#new') refresh(); render(); });
 
 async function refresh() {

@@ -1,0 +1,8 @@
+# Your email. Apple and Google can use it if notifications cause a problem.
+contact_email = 
+
+# Where reports are saved. Empty = "SABO Panel Reports System" in your OneDrive.
+# Example: data_folder = %OneDrive%\Projects\Panel reports
+data_folder = 
+
+port = 3000

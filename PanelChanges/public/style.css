@@ -101,7 +101,7 @@ dialog.ask::backdrop{background:#0009}dialog.ask button{position:static;backgrou
 .panel>summary::after{content:"";flex:none;width:10px;height:10px;margin:0 8px 4px 0;border:solid var(--act);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.panel[open]>summary::after{transform:rotate(-135deg);margin-bottom:-6px}
 .panel .list{gap:0}.panel .list li{border-top:1px solid var(--line);border-radius:0!important}
 .panel[open]>summary{margin-bottom:0}
-.panel>summary small{font-weight:400}
+.panel>summary small{font-weight:400}.panel>form.card{border-top:1px solid var(--line);border-radius:0 0 8px 8px;padding:14px}
 .panel .checks{padding:0 14px 6px}.panel .checks li:first-child{border-top:1px solid var(--line)}.panel .checks label{min-height:52px;gap:12px}.panel .checks li>.trash{width:40px;min-height:44px}.trash.sure{width:auto!important;padding:0 6px;color:var(--no);font-weight:600}
 .move{border:0;background:none;color:var(--act);padding:8px 4px;min-height:44px;font-size:15px}.checks form.bar{flex:1 1 100%;padding-bottom:12px}.checks form.bar select{flex:1 1 170px;min-width:0;width:auto}@media(max-width:560px){.move .wide{display:none}}
 label.show[hidden]{display:none}
@@ -112,3 +112,8 @@ label.show[hidden]{display:none}
 .purpose{font-style:italic;text-align:center;display:grid;gap:8px}.purpose p{margin:0}
 .panel .sub>summary{font-size:16px;font-weight:600;padding:12px 14px;min-height:48px;margin:0;border-top:1px solid var(--line)}.panel .deep>summary{padding-left:32px;font-weight:500}.panel>.none{padding:12px 14px;border-top:1px solid var(--line)}.panel .log{padding:0 14px 6px}.panel .sub .card{padding:14px;gap:10px}.panel .sub .card h2{font-size:17px}
 @media(max-width:480px){.sub .card .bar button{font-size:15px}.sub .card .bar button:not(.plain){padding-inline:10px}}
+nav button:first-child{font-size:21.5px;padding:8px 15px}@media(max-width:440px){nav button:first-child{font-size:19px;padding:8px 9px}}
+header b{display:flex;align-items:center;gap:12px;font-size:24px}header img{width:48px;height:48px;flex:none}
+@media(max-width:600px){header{flex-wrap:wrap;justify-content:flex-end}header b{flex:1 1 100%;font-size:22px}header img{width:44px;height:44px}}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ways button{font-size:15px;padding:8px 4px;min-height:46px}.msgs .photos{width:min(300px,68vw);grid-template-columns:1fr 1fr;margin:3px 0 5px}.msgs .photos.one{grid-template-columns:1fr}.say .photos{grid-template-columns:repeat(auto-fill,84px)}.say .photos>*{aspect-ratio:1}.say [hidden]{display:none}.say .photos .x{inset:2px 2px auto auto;width:34px;min-height:34px}.shot{flex:none;width:50px;min-height:50px;padding:0;display:grid;place-items:center;color:var(--act)}@media(max-width:400px){.sayrow .main{padding-inline:11px}}
+.two>.all{grid-column:1/-1;margin:0}.pline>.bar{align-items:center}.asks .pline{gap:8px;padding:10px 0}.asks .pline>span{flex:1 1 100%}.asks li:last-child{border:0}

@@ -77,6 +77,10 @@ approve them.
 6. THE PROJECTS
   In "Erga" (projects) create each running project with its panels and the
   engineers who take part. Technicians then choose project and panel from a list.
+  When a technician writes a report for a project that is not in the list, he
+  types its name and the engineers get a request, on top of "Erga". "Anoigma
+  ergou" fills in the new project; once it is created, the report moves into it
+  and the technician is notified.
   Each panel has a code (K04813-0001), a name (10BJH81) and a technical order
   (T and 5 digits). All three can be changed later, in the project. A new code
   also goes into the panel's reports, tasks and materials. The folders are named
@@ -120,7 +124,10 @@ approve them.
   Engineers can write to everyone, and also have one chat for all engineers,
   which a new engineer joins when approved. Technicians cannot see that one.
   A personal chat is seen only by the two people in it.
-  Messages are kept in the "private" folder on the PC, not in OneDrive.
+  The camera button beside the message sends photos, up to 10 at a time, with
+  or without text. Touch a photo to see it large.
+  Messages and their photos are kept in the "private" folder on the PC, not in
+  OneDrive.
 
 UPDATING FROM AN EARLIER VERSION
   Close the app window. Copy the new files over C:\PanelChanges, EXCEPT

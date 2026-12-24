@@ -61,8 +61,11 @@ const KEEP = 30 * 864e5;
 let kept = loadPrivate('kept.json', []); // {hash,userId,at}, at: when the password was last typed
 let subs = loadPrivate('subscriptions.json', []); // {userId,session,sub}
 // the chat, kept in ./private because the OneDrive folder may be shared
-let chat = loadPrivate('chat.json', { last: 0, rooms: {}, read: {} }); // rooms: {key:[{n,id,by:{id,name},text,at}]}, read: {userId:{key:n}}
+let chat = loadPrivate('chat.json', { last: 0, rooms: {}, read: {} }); // rooms: {key:[{n,id,by:{id,name},text,photos?,at}]}, read: {userId:{key:n}}
 const saveChat = next => { savePrivate('chat.json', next); chat = next; };
+const CHAT_PICS = path.join(PRIVATE, 'chat-photos'), chatPic = (n, i) => path.join(CHAT_PICS, `${n}-${i}.jpg`); // n: the number of the message
+fs.mkdirSync(CHAT_PICS, { recursive: true });
+const says = m => m.text || (m.photos > 1 ? m.photos + ' φωτογραφίες' : 'Φωτογραφία'); // in the list and the notification
 const roomKey = (me, other) => other === 'all' ? 'all' : [me, other].sort().join('~');
 let keys = loadPrivate('push-keys.json', null);
 if (!keys) savePrivate('push-keys.json', keys = webpush.generateVAPIDKeys());
@@ -120,6 +123,8 @@ let tasks = loadList('checklist.json');       // {id,panel,text,by,at,done?:{nam
 let materials = loadList('materials.json');   // {id,name,qty,panel,by,at,status,replacement,history}
 let projects = loadList('projects.json')      // earlier projects had one engineer, in lead
   .map(({ lead, ...p }) => ({ ...p, leads: p.leads || [lead] })); // {id,name,panels:[code],details:[{code,title,order}],leads:[{id,name}],techs:[{id,name,at}],at,done?}
+let requests = loadList('project-requests.json'); // projects a technician did not find: {id,name,panels:[code],from:[{id,name}],reports:[number],at}
+const saveRequests = next => { saveList('project-requests.json', next); requests = next; };
 // a panel is kept by its code; its name and technical order are looked up in the project, so they can be filled in later
 function panelName(x) {
   const d = x.projectId && projects.find(p => p.id === x.projectId)?.details?.find(y => y.code === x.panel);
@@ -140,6 +145,28 @@ function present(user, projectId) {
   if (!p || user.role === 'engineer' || p.techs.some(t => t.id === user.id)) return;
   try { saveProject(p, { ...p, techs: [...p.techs, { id: user.id, name: user.name, at: Date.now() }] }); }
   catch (e) { console.error('Technician not added to project: ' + e.message); } // the work itself is saved
+}
+// a report for a project that is not in the list also asks the engineers to open it; true: the first one to ask
+function askProject(user, r) {
+  const q = requests.find(x => nameKey(x.name) === nameKey(r.project)), add = (list, v, same) => list.some(same) ? list : [...list, v];
+  const next = { ...(q || { id: crypto.randomBytes(16).toString('hex'), name: r.project, panels: [], from: [], reports: [], at: Date.now() }) };
+  next.panels = add(next.panels, r.panel, y => nameKey(y) === nameKey(r.panel)); next.from = add(next.from, { id: user.id, name: user.name }, y => y.id === user.id); next.reports = [...next.reports, r.number];
+  try { saveRequests(q ? requests.map(x => x === q ? next : x) : [next, ...requests]); return !q; }
+  catch (e) { console.error('Request for a project not saved: ' + e.message); return false; } // the report itself is saved
+}
+// the project was opened: the reports sent for it move into it, and those who asked are told
+function answerRequests(p, id, by) {
+  const mine = requests.filter(x => x.id === id || nameKey(x.name) === nameKey(p.name));
+  if (!mine.length) return;
+  for (const n of mine.flatMap(x => x.reports)) {
+    const r = reports.get(n); if (!r || r.projectId) continue;
+    const code = nameKey(r.panel.replace(/\s*\([^()]*\)\s*$/, '')), panel = p.panels.includes(r.panel) ? r.panel : p.panels.find(y => nameKey(y) === code) || r.panel; // typed as code (name)
+    const next = { ...r, projectId: p.id, project: p.name, panel };
+    try { saveReport(next); reports.set(n, next); } catch (e) { console.error('Report ' + n + ' not moved to the project: ' + e.message); continue; }
+    const u = users.find(y => y.id === r.by.id); if (u) present(u, p.id);
+  }
+  saveRequests(requests.filter(x => !mine.includes(x)));
+  notify([...new Set(mine.flatMap(x => x.from.map(y => y.id)))].filter(y => y !== by.id), { title: 'Άνοιξε το έργο: ' + p.name, body: 'Το ζήτησες με αναφορά. Τώρα υπάρχει στη λίστα.', to: 'p-' + p.id });
 }
 // engineers see all reports, the others their own and those of the projects they work on
 const seesReport = (user, r) => user.role === 'engineer' || r.by.id === user.id || (!!r.projectId
@@ -277,6 +304,12 @@ const readBody = (req, max) => new Promise((ok, no) => {
   req.on('error', no);
 });
 const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max) : '';
+const jpegs = list => { // the photos of a report or a message
+  const photos = (Array.isArray(list) ? list : []).map(x => Buffer.from(String(x).replace(/^data:image\/jpeg;base64,/, ''), 'base64'));
+  if (photos.length > 10) throw new Stop(400, 'Έως 10 φωτογραφίες');
+  if (photos.some(x => x.length < 100 || x[0] !== 0xff || x[1] !== 0xd8 || x[2] !== 0xff)) throw new Stop(400, 'Μια φωτογραφία δεν διαβάζεται');
+  return photos;
+};
 const pub = r => { const { dir, clientId, ...x } = r; return x; };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const PUBLIC = path.join(__dirname, 'public');
@@ -489,9 +522,9 @@ async function api(req, res, url) {
       if (!Object.hasOwn(KIND, r.kind) || (r.stage && !Object.hasOwn(STAGE, r.stage)) || (r.sub && !Object.hasOwn(SUB[r.kind] || {}, r.sub))) throw new Stop(400, 'Λάθος δεδομένα');
       if (r.sub === 'labels' && !r.now) r.now = SUB.request.labels; // the details are optional
       if (!r.panel || !r.now) throw new Stop(400, 'Συμπλήρωσε πίνακα και περιγραφή');
-      const photos = (Array.isArray(b.photos) ? b.photos : []).map(x => Buffer.from(String(x).replace(/^data:image\/jpeg;base64,/, ''), 'base64'));
-      if (photos.length > 10) throw new Stop(400, 'Έως 10 φωτογραφίες');
-      if (photos.some(x => x.length < 100 || x[0] !== 0xff || x[1] !== 0xd8 || x[2] !== 0xff)) throw new Stop(400, 'Μια φωτογραφία δεν διαβάζεται');
+      const known = !engineer && !r.projectId && r.project && projects.find(x => !x.done && nameKey(x.name) === nameKey(r.project)); // typed, but it does run
+      if (known) Object.assign(r, { projectId: known.id, project: known.name });
+      const photos = jpegs(b.photos);
       const number = ++lastNumber;
       savePrivate('last-number.json', { n: number });
       const shot = Number(b.shotAt), day = photos.length && shot > Date.UTC(2020, 0) && shot < Date.now() ? shot : Date.now(); // the day of the first photo
@@ -501,9 +534,10 @@ async function api(req, res, url) {
       saveReport(full);
       reports.set(number, full);
       present(user, full.projectId);
+      const asks = !engineer && !full.projectId && full.project && askProject(user, full);
       notify(responsible(full.projectId).filter(id => id !== user.id), {
         title: (asksApproval(r) ? 'Θέλει έγκριση, ' : (r.stage === 'stopped' ? 'ΕΠΕΙΓΟΝ, ' : '') + (r.reason ? 'Πρόβλημα, ' : '')) + kindName(r) + ': ' + panelName(r),
-        body: user.name + ': ' + (asksApproval(r) ? 'Σταμάτησε η δουλειά. ' : '') + (r.reason ? r.reason + '. ' : '') + (r.tag ? r.tag + ' ' : '') + r.now.slice(0, 140), to: 'r-' + number });
+        body: user.name + ': ' + (asks ? 'Ζητάει να ανοίξει το έργο «' + r.project + '». ' : '') + (asksApproval(r) ? 'Σταμάτησε η δουλειά. ' : '') + (r.reason ? r.reason + '. ' : '') + (r.tag ? r.tag + ' ' : '') + r.now.slice(0, 140), to: 'r-' + number });
       return pub(full);
     }
   }
@@ -635,9 +669,10 @@ async function api(req, res, url) {
     let next;
     if (POST && p[2] === 'status') {
       onlyEngineer();
-      const status = str(b.status, 20), replacement = status === 'replace' ? str(b.replacement, 200) : status === 'open' ? '' : m.replacement; // an approved replacement is then ordered and arrives like any material
+      const status = str(b.status, 20), swap = status === 'replace' || (status === 'ordered' && b.replacement !== undefined); // swap: a replacement is approved and, from the app, ordered at once
+      const replacement = swap ? str(b.replacement, 200) : status === 'open' ? '' : m.replacement;
       if (!Object.hasOwn(MATERIAL, status)) throw new Stop(400, 'Λάθος δεδομένα');
-      if (status === 'replace' && !replacement) throw new Stop(400, 'Γράψε με τι αντικαθίσταται');
+      if (swap && !replacement) throw new Stop(400, 'Γράψε με τι αντικαθίσταται');
       next = materials.map(x => x === m ? { ...m, status, replacement, history: [...m.history, { status, replacement, name: user.name, at: Date.now() }] } : x);
       if (status !== 'open' && m.by.id !== user.id) notify([m.by.id], { title: MATERIAL[status] + ': ' + m.name.slice(0, 80), body: replacement ? 'Βάλε: ' + replacement : panelName(m), to: 'materials' });
     } else if (req.method === 'DELETE') {
@@ -655,10 +690,17 @@ async function api(req, res, url) {
     const seen = key => chat.read[user.id]?.[key] || 0;
     if (GET && !p[1]) return [...(engineer ? [{ id: 'all', name: 'Όλοι οι μελετητές' }] : []), ...others.map(u => ({ id: u.id, name: u.name, role: u.role, face: u.face || 0 }))].map(x => {
       const key = roomKey(user.id, x.id), list = chat.rooms[key] || [], last = list.at(-1);
-      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id).length, last: last && { by: last.by, text: last.text.slice(0, 120), at: last.at } };
+      return { ...x, unread: list.filter(m => m.n > seen(key) && m.by.id !== user.id).length, last: last && { by: last.by, text: says(last).slice(0, 120), at: last.at } };
     });
     if (p[1] === 'all') onlyEngineer(); else if (!others.some(u => u.id === p[1])) throw new Stop(404, 'Δεν βρέθηκε');
     const key = roomKey(user.id, p[1]), list = chat.rooms[key] || [];
+    if (GET && p[2]) { // a photo, only for those in the conversation
+      const m = list.find(x => x.n === Number(p[2])), i = Number(p[3]);
+      if (!m || !Number.isInteger(i) || i < 1 || i > (m.photos || 0)) throw new Stop(404, 'Δεν βρέθηκε');
+      const data = await fs.promises.readFile(chatPic(m.n, i)).catch(() => { throw new Stop(404, 'Δεν βρέθηκε'); });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+      res.end(data); return undefined;
+    }
     if (GET) { // the app asks only while the conversation is on screen, so this also marks it as read
       const last = list.at(-1)?.n || 0;
       if (last > seen(key)) saveChat({ ...chat, read: { ...chat.read, [user.id]: { ...chat.read[user.id], [key]: last } } });
@@ -666,18 +708,30 @@ async function api(req, res, url) {
       return list.filter(m => m.n > after).slice(-300);
     }
     if (POST) {
-      const b = await readBody(req, 20000), id = str(b.id, 40), text = str(b.text, 2000);
+      const b = await readBody(req, 30e6), id = str(b.id, 40), text = str(b.text, 2000), photos = jpegs(b.photos);
       if (!/^[0-9a-f]{32}$/.test(id)) throw new Stop(400, 'Λάθος δεδομένα');
-      if (!text) throw new Stop(400, 'Γράψε ένα μήνυμα');
+      if (!text && !photos.length) throw new Stop(400, 'Γράψε ένα μήνυμα ή βάλε φωτογραφία');
       const now = chat.rooms[key] || []; // read again: another message may have arrived meanwhile
       if (now.some(m => m.id === id && m.by.id === user.id)) return { ok: true };
-      const n = chat.last + 1;
-      saveChat({ ...chat, last: n, rooms: { ...chat.rooms, [key]: [...now, { n, id, by: { id: user.id, name: user.name }, text, at: Date.now() }].slice(-2000) } });
+      const n = chat.last + 1, m = { n, id, by: { id: user.id, name: user.name }, text, ...(photos.length && { photos: photos.length }), at: Date.now() }, full = [...now, m];
+      photos.forEach((x, i) => save(chatPic(n, i + 1), x)); // the photos first, so a message never points at one that is missing
+      saveChat({ ...chat, last: n, rooms: { ...chat.rooms, [key]: full.slice(-2000) } });
+      for (const old of full.slice(0, -2000)) for (let i = 1; i <= (old.photos || 0); i++) fs.rmSync(chatPic(old.n, i), { force: true });
       const all = p[1] === 'all';
-      notify(all ? others.filter(u => u.role === 'engineer').map(u => u.id) : [p[1]], { title: all ? user.name + ', σε όλους' : user.name, body: text.slice(0, 160), to: 'c-' + (all ? 'all' : user.id) });
+      notify(all ? others.filter(u => u.role === 'engineer').map(u => u.id) : [p[1]], { title: all ? user.name + ', σε όλους' : user.name, body: says(m).slice(0, 160), to: 'c-' + (all ? 'all' : user.id) });
       return { ok: true };
     }
     throw new Stop(404, 'Δεν βρέθηκε');
+  }
+
+  if (p[0] === 'requests') { // engineers see all of them, the others what they asked for
+    if (GET) return engineer ? requests : requests.filter(x => x.from.some(y => y.id === user.id)).map(({ from, reports: all, panels, ...x }) => ({ ...x, from: from.filter(y => y.id === user.id), reports: all.filter(n => reports.get(n)?.by.id === user.id) }));
+    const q = requests.find(x => x.id === p[1]);
+    if (!q || req.method !== 'DELETE' || (!engineer && !q.from.some(y => y.id === user.id))) throw new Stop(404, 'Δεν βρέθηκε. Ίσως το έργο άνοιξε ήδη.');
+    const from = engineer ? [] : q.from.filter(y => y.id !== user.id); // a technician takes back only his own
+    saveRequests(from.length ? requests.map(x => x === q ? { ...q, from } : x) : requests.filter(x => x !== q));
+    if (engineer) notify(q.from.map(y => y.id), { title: 'Δεν άνοιξε το έργο: ' + q.name, body: 'Από ' + user.name + '. Η αναφορά σου μένει κανονικά.', to: 'r-' + q.reports.at(-1) });
+    return { ok: true };
   }
 
   if (p[0] === 'projects') {
@@ -727,6 +781,7 @@ async function api(req, res, url) {
       if (!projects.some(y => y.id === id)) {
         const next = [{ id, name: goodName(b.name), ...goodPanels(b.panels), leads: goodLeads(b.leadIds), techs: [], at: Date.now() }, ...projects];
         saveList('projects.json', next); projects = next;
+        answerRequests(next[0], str(b.request, 40), user);
       }
       return { ok: true };
     }
